@@ -124,9 +124,13 @@ export const useNetWorthStore = defineStore("netWorth", {
       await this.refreshSummary();
     },
     async addBalance(itemId: number, balance: number, effective_date?: string) {
-      const entry = await addBalanceEntry(itemId, balance, effective_date);
+      const result = await addBalanceEntry(itemId, balance, effective_date);
+      const { entry } = result;
       const item = this.items.find((i) => i.id === itemId);
       if (item) {
+        // Skipped = the backend returned the existing entry it matched;
+        // replace it (for the bumped `modified`) rather than add it twice.
+        item.entries = item.entries.filter((e) => e.id !== entry.id);
         item.entries.unshift(entry);
         item.entries.sort(
           (a, b) =>
@@ -136,7 +140,7 @@ export const useNetWorthStore = defineStore("netWorth", {
         this.syncCurrentBalance(item);
       }
       await this.refreshSummary();
-      return entry;
+      return result;
     },
     async deleteBalance(itemId: number, entryId: number) {
       await deleteBalanceEntry(entryId);
@@ -152,6 +156,7 @@ export const useNetWorthStore = defineStore("netWorth", {
       const latest = item.entries[0] ?? null;
       item.current_balance = latest ? latest.balance : null;
       item.current_balance_date = latest ? latest.effective_date : null;
+      item.current_balance_checked = latest ? latest.modified : null;
     },
   },
 });

@@ -15,6 +15,7 @@ const newBalance = ref(null);
 const newDate = ref(new Date().toISOString().slice(0, 10));
 const saving = ref(false);
 const error = ref(null);
+const notice = ref(null);
 const deletingId = ref(null);
 
 // Entries are newest-first in the store; delta compares to the next-older entry
@@ -36,9 +37,17 @@ async function saveBalance() {
   }
   saving.value = true;
   error.value = null;
+  notice.value = null;
   try {
-    await netWorthStore.addBalance(props.item.id, balance, newDate.value);
+    const { skipped } = await netWorthStore.addBalance(
+      props.item.id,
+      balance,
+      newDate.value
+    );
     newBalance.value = null;
+    if (skipped) {
+      notice.value = "Same as the previous balance, so no new entry was added.";
+    }
   } catch (err) {
     error.value = err.response?.data?.message || "Failed to save balance";
   } finally {
@@ -96,6 +105,14 @@ function formatShortDate(value) {
         class="mb-2"
       >
         {{ error }}
+      </v-alert>
+      <v-alert
+        v-if="notice"
+        type="info"
+        density="compact"
+        class="mb-2"
+      >
+        {{ notice }}
       </v-alert>
       <div class="d-flex justify-end">
         <v-btn

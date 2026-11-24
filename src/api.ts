@@ -417,18 +417,22 @@ export const deleteNetWorthItem = async (id: number): Promise<void> => {
   await api.delete(`/net-worth/items/${id}`);
 };
 
+// An unchanged balance isn't saved again: `skipped` is true and `entry` is
+// the existing entry it matched (its `modified` bumped as "last checked").
 export const addBalanceEntry = async (
   item_id: number,
   balance: number,
   effective_date?: string
-): Promise<BalanceEntry> => {
+): Promise<{ entry: BalanceEntry; skipped: boolean; message: string | null }> => {
   const data: Record<string, any> = { balance };
   if (effective_date) data.effective_date = effective_date;
-  const response = await api.post<{ entry: BalanceEntry }>(
-    `/net-worth/items/${item_id}/balances/`,
-    data
-  );
-  return response.data.entry;
+  const response = await api.post<{
+    entry: BalanceEntry;
+    skipped: boolean;
+    message: string | null;
+  }>(`/net-worth/items/${item_id}/balances/`, data);
+  const { entry, skipped = false, message = null } = response.data;
+  return { entry, skipped, message };
 };
 
 export const deleteBalanceEntry = async (id: number): Promise<void> => {

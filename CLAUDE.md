@@ -147,6 +147,10 @@ Both route through `refreshAll()` → `fetchHouseholdData()`, which is the same 
 - The last dashboard tab is kept in localStorage (`dashboard-last-tab`) and reopened only when `/dashboard` was reached by the router's redirect from `/`, which is how a cold start arrives. A plain `/dashboard` still means Overview.
 - `getTransactions()` (`api.ts`) now **throws** on failure. It used to return `[]`, which blanked every panel whenever a fetch failed (phone briefly off the tailnet) and would have saved that empty list into the snapshot. The store's `fetchTransactions` catches it and keeps what it has.
 
+## Net worth balances
+
+The backend doesn't save a balance entry that equals the previous one (to the cent; see the backend CLAUDE.md, `BalanceEntry`). `POST .../balances/` then returns `skipped: true` with the **existing** entry. `addBalanceEntry()` returns `{entry, skipped, message}`, and `netWorthStore.addBalance()` replaces that entry by id rather than adding it again, or the history would show it twice. `BalanceHistoryDialog` shows an info alert on a skip. The 45/90-day staleness badge in `NetWorthItems.vue` goes by the later of `current_balance_checked` (last recorded *or* re-confirmed) and `current_balance_date` (the demo seed has `modified` older than its effective dates), since a steady account's newest entry can be months old while SimpleFin re-confirms it daily. The "as of" date still shows when the balance last changed.
+
 ## Configuration
 
 ```

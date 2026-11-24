@@ -126,6 +126,8 @@ export interface NetWorthItem {
   minimum_payment: number | null;
   current_balance: number | null;
   current_balance_date: string | null;
+  // When that balance was last recorded or re-confirmed unchanged
+  current_balance_checked?: string | null;
   entries: BalanceEntry[];
   created: string;
   modified: string;

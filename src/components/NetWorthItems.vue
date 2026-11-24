@@ -73,11 +73,17 @@ function formatShortDate(value) {
 const STALE_WARNING_DAYS = 45;
 const STALE_ERROR_DAYS = 90;
 
+// Goes by when the balance was last checked, not when it last changed: an
+// unchanged balance isn't saved again, so a steady account's newest entry
+// can be months old while SimpleFin re-confirms it every day.
+// The later of the two: seeded data can have a `modified` older than its
+// effective date.
 function daysSinceUpdate(item) {
-  if (!item.current_balance_date) return null;
-  return Math.floor(
-    (Date.now() - new Date(item.current_balance_date).getTime()) / 86400000
-  );
+  const times = [item.current_balance_checked, item.current_balance_date]
+    .filter(Boolean)
+    .map((value) => new Date(value).getTime());
+  if (!times.length) return null;
+  return Math.floor((Date.now() - Math.max(...times)) / 86400000);
 }
 
 function stalenessClass(item) {
@@ -90,8 +96,8 @@ function stalenessClass(item) {
 function stalenessTitle(item) {
   const days = daysSinceUpdate(item);
   if (days === null) return "No balance recorded yet";
-  if (days <= STALE_WARNING_DAYS) return `Updated ${days} days ago`;
-  return `Updated ${days} days ago. Use the balance button to refresh`;
+  if (days <= STALE_WARNING_DAYS) return `Checked ${days} days ago`;
+  return `Checked ${days} days ago. Use the balance button to refresh`;
 }
 
 function accountLabel(item) {
