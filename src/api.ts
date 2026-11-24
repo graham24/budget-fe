@@ -266,15 +266,13 @@ export const getTransactions = async (
     type,
   };
   if (from_date) data.from_date = from_date;
-  try {
-    const response = await api.get("/transactions/", {
-      params: data,
-    });
-    return response.data.all_transactions;
-  } catch (error) {
-    console.log(error);
-    return [];
-  }
+  // Errors propagate: the store keeps what it already has. Returning [] here
+  // used to blank every panel whenever a fetch failed (e.g. the phone briefly
+  // off the network), and the cold-start snapshot would then save that.
+  const response = await api.get("/transactions/", {
+    params: data,
+  });
+  return response.data.all_transactions;
 };
 
 // Save (update) a transaction
