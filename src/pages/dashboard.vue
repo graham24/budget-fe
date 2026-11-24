@@ -30,6 +30,7 @@ import { useTransactionStore } from "../stores/transaction";
 import { useUserStore } from "../stores/user";
 import { useAuthStore } from "../stores/auth";
 import { DEMO_HOUSEHOLD_ID, pinDemoFocusMonth, isDemoHousehold } from "../utils/demoFocus";
+import { restoreSnapshot, saveSnapshot } from "../utils/snapshot";
 import { useNetWorthStore } from "../stores/netWorth";
 import { useDisplay } from "vuetify";
 import { useRoute, useRouter } from "vue-router";
@@ -56,6 +57,20 @@ const activeTab = computed({
     });
   },
 });
+
+// A cold start opens the manifest's start_url, "/", which the router
+// redirects here, so it would always land on Overview. Reopen the tab that
+// was last in use instead. Only for that redirect: a plain /dashboard
+// (tapping Overview) means Overview.
+const LAST_TAB_KEY = "dashboard-last-tab";
+if (
+  route.redirectedFrom?.path === "/" &&
+  !route.query.tab &&
+  TABS.includes(localStorage.getItem(LAST_TAB_KEY))
+) {
+  activeTab.value = localStorage.getItem(LAST_TAB_KEY);
+}
+watch(activeTab, (tab) => localStorage.setItem(LAST_TAB_KEY, tab));
 
 const showDialog = ref(false);
 const showAnalysisDialog = ref(false);
@@ -114,6 +129,14 @@ onMounted(async () => {
     router.replace({ query: { ...route.query, checkout: undefined } });
   }
 
+  // Cold start (iOS evicts the home-screen app soon after it's
+  // backgrounded): paint last-known data straight away and let the fetches
+  // below refresh it in place. Not after Stripe Checkout, where the cached
+  // subscription status is exactly what's about to change.
+  if (!returningFromCheckout && restoreSnapshot(authStore.user?.id)) {
+    loading.value = false;
+  }
+
   try {
     // Household first, users and transactions derive their IDs from it
     await householdStore.fetchHousehold();
@@ -164,6 +187,7 @@ async function fetchHouseholdData() {
     netWorthStore.fetchAll(),
   ]);
   lastLoadedAt.value = Date.now();
+  if (!authStore.previewing) saveSnapshot(authStore.user?.id);
 }
 
 // Installed as a PWA there is no browser reload button, so the dashboard

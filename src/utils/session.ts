@@ -8,6 +8,7 @@ import { useNetWorthStore } from "../stores/netWorth";
 import { useSimplefinStore } from "../stores/simplefin";
 import { useTransactionStore } from "../stores/transaction";
 import { useUserStore } from "../stores/user";
+import { clearSnapshot } from "./snapshot";
 
 // Wipes every store holding household-scoped data. Call on any change of
 // who is logged in, logging out, and logging *in* too.
@@ -33,4 +34,6 @@ export function resetHouseholdStores() {
   useSimplefinStore().$reset();
   useTransactionStore().$reset();
   useUserStore().$reset();
+  // The cold-start copy of the same data (utils/snapshot.ts)
+  clearSnapshot();
 }
