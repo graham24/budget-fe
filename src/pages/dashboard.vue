@@ -45,7 +45,18 @@ const netWorthStore = useNetWorthStore();
 const route = useRoute();
 const router = useRouter();
 const loading = ref(true);
-const activeTab = ref("overview");
+// The open tab lives in the URL (?tab=) so App.vue's sidebar can switch it
+// and a reload keeps it. Overview is the bare /dashboard.
+const TABS = ["overview", "net-worth", "insights", "transactions"];
+const activeTab = computed({
+  get: () => (TABS.includes(route.query.tab) ? route.query.tab : "overview"),
+  set: (tab) => {
+    router.replace({
+      query: { ...route.query, tab: tab === "overview" ? undefined : tab },
+    });
+  },
+});
+
 const showDialog = ref(false);
 const showAnalysisDialog = ref(false);
 const showRulesDialog = ref(false);
@@ -96,11 +107,11 @@ onMounted(async () => {
   if (returningFromCheckout) {
     checkoutMessage.value = "Subscription active. Welcome aboard!";
     checkoutSnackbar.value = true;
-    router.replace({ query: {} });
+    router.replace({ query: { ...route.query, checkout: undefined } });
   } else if (route.query.checkout === "cancelled") {
     checkoutMessage.value = "Checkout cancelled. No charge was made.";
     checkoutSnackbar.value = true;
-    router.replace({ query: {} });
+    router.replace({ query: { ...route.query, checkout: undefined } });
   }
 
   try {
@@ -229,6 +240,48 @@ const maxMonthsAgo = computed(() => {
   return pinned ? Math.max(2, transactionsStore.monthsAgo) : 2;
 });
 
+// Page heading: a greeting on Overview, the section name elsewhere
+const todayLabel = new Intl.DateTimeFormat(undefined, {
+  weekday: "long",
+  month: "long",
+  day: "numeric",
+}).format(new Date());
+
+const greeting = computed(() => {
+  const hour = new Date().getHours();
+  const part = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
+  const name = authStore.user?.first_name;
+  return name ? `Good ${part}, ${name}` : `Good ${part}`;
+});
+
+const pageHead = computed(() => {
+  const unknown = transactionsStore.unknownTransactions.length;
+  switch (activeTab.value) {
+    case "net-worth":
+      return {
+        title: "Net worth",
+        sub: "What the household owns, what it owes, and how the gap moves month to month.",
+      };
+    case "insights":
+      return {
+        title: "Insights",
+        sub: "Three months side by side, from category down to the transaction.",
+      };
+    case "transactions":
+      return {
+        title: "Transactions",
+        sub: unknown
+          ? `${unknown} ${unknown === 1 ? "transaction needs" : "transactions need"} a category.`
+          : "Every transaction in the window. Click a category to change it.",
+      };
+    default:
+      return {
+        title: greeting.value,
+        sub: `Here is where ${focusMonthLabel.value} stands.`,
+      };
+  }
+});
+
 const focusMonthLabel = computed(() => {
   const today = new Date();
   const month = new Date(
@@ -254,61 +307,74 @@ const focusMonthLabel = computed(() => {
       @refresh="handlePullRefresh"
     >
       <v-container fluid>
-        <header class="board-head">
-          <div class="board-head__pager">
-            <div
-              class="month-pager"
-              :title="windowLabel"
-            >
-              <v-btn
-                icon="mdi-chevron-left"
-                variant="text"
-                density="comfortable"
-                aria-label="Previous month"
-                :disabled="transactionsStore.monthsAgo >= maxMonthsAgo"
-                @click="transactionsStore.monthsAgo += 1"
-              />
-              <span class="month-pager__label">
-                <v-icon
-                  icon="mdi-calendar-month-outline"
-                  size="16"
-                  color="primary"
-                />
-                {{ focusMonthLabel }}
-              </span>
-              <v-btn
-                icon="mdi-chevron-right"
-                variant="text"
-                density="comfortable"
-                aria-label="Next month"
-                :disabled="transactionsStore.monthsAgo <= -1"
-                @click="transactionsStore.monthsAgo -= 1"
-              />
+        <header class="page-head">
+          <div class="page-head__text">
+            <div class="page-head__date">
+              {{ todayLabel }}
             </div>
+            <h1 class="page-head__title">
+              {{ pageHead.title }}
+            </h1>
+            <p class="page-head__sub">
+              {{ pageHead.sub }}
+            </p>
           </div>
-          <div class="board-head__actions">
-            <v-btn
-              color="primary"
-              variant="flat"
-              prepend-icon="mdi-tray-arrow-down"
-              @click="showDialog = true"
-            >
-              Import
-            </v-btn>
-            <v-btn
-              variant="outlined"
-              prepend-icon="mdi-flash-outline"
-              @click="showAnalysisDialog = true"
-            >
-              {{ smAndDown ? "Analysis" : "Generate analysis" }}
-            </v-btn>
-            <v-btn
-              variant="text"
-              prepend-icon="mdi-tag-multiple"
-              @click="showRulesDialog = true"
-            >
-              Rules
-            </v-btn>
+          <div class="board-head">
+            <div class="board-head__pager">
+              <div
+                class="month-pager"
+                :title="windowLabel"
+              >
+                <v-btn
+                  icon="mdi-chevron-left"
+                  variant="text"
+                  density="comfortable"
+                  aria-label="Previous month"
+                  :disabled="transactionsStore.monthsAgo >= maxMonthsAgo"
+                  @click="transactionsStore.monthsAgo += 1"
+                />
+                <span class="month-pager__label">
+                  <v-icon
+                    icon="mdi-calendar-month-outline"
+                    size="16"
+                    color="primary"
+                  />
+                  {{ focusMonthLabel }}
+                </span>
+                <v-btn
+                  icon="mdi-chevron-right"
+                  variant="text"
+                  density="comfortable"
+                  aria-label="Next month"
+                  :disabled="transactionsStore.monthsAgo <= -1"
+                  @click="transactionsStore.monthsAgo -= 1"
+                />
+              </div>
+            </div>
+            <div class="board-head__actions">
+              <v-btn
+                color="primary"
+                variant="flat"
+                prepend-icon="mdi-tray-arrow-down"
+                @click="showDialog = true"
+              >
+                Import
+              </v-btn>
+              <v-btn
+                variant="tonal"
+                prepend-icon="mdi-flash-outline"
+                @click="showAnalysisDialog = true"
+              >
+                {{ smAndDown ? "Analysis" : "Generate analysis" }}
+              </v-btn>
+              <v-btn
+                variant="text"
+                prepend-icon="mdi-tag-multiple"
+                @click="showRulesDialog = true"
+              >
+                Rules
+              </v-btn>
+            </div>
           </div>
         </header>
 
@@ -348,17 +414,16 @@ const focusMonthLabel = computed(() => {
           />
         </Dialog>
 
-        <!-- underline tabs on desktop; a fixed bottom bar on phones, where
-           thumbs live at the bottom of the screen -->
+        <!-- desktop navigates from App.vue's sidebar; phones get a fixed
+           bottom bar, where thumbs live -->
         <v-tabs
+          v-if="smAndDown"
           v-model="activeTab"
           color="primary"
-          class="nav-tabs"
-          :class="smAndDown ? 'nav-tabs--bottom' : 'mb-5'"
-          :grow="smAndDown"
-          :stacked="smAndDown"
-          :hide-slider="smAndDown"
-          :density="smAndDown ? 'default' : 'comfortable'"
+          class="nav-tabs nav-tabs--bottom"
+          grow
+          stacked
+          hide-slider
         >
           <v-tab
             value="overview"
@@ -370,7 +435,7 @@ const focusMonthLabel = computed(() => {
             value="net-worth"
             prepend-icon="mdi-scale-balance"
           >
-            Net Worth
+            Net worth
           </v-tab>
           <v-tab
             value="insights"
@@ -527,11 +592,6 @@ const focusMonthLabel = computed(() => {
               :class="{ 'is-refreshing': transactionsStore.isRefreshing }"
             >
               <SurfaceCard class="panel-card">
-                <SectionHeader
-                  label="All activity"
-                  title="Transactions"
-                  subtitle="Search and update categories without leaving the table."
-                />
                 <Transactions />
               </SurfaceCard>
             </div>
@@ -606,14 +666,42 @@ const focusMonthLabel = computed(() => {
   align-items: stretch;
 }
 
-/* Control row above the tabs: month pager left, page actions right */
-.board-head {
+/* Page heading: date, a big light title, one line of context; the month
+   pager and page actions sit to its right */
+.page-head {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  gap: 16px;
+  align-items: flex-end;
+  gap: 16px 24px;
   flex-wrap: wrap;
-  margin-bottom: 14px;
+  margin-bottom: 22px;
+}
+.page-head__text {
+  min-width: 0;
+}
+.page-head__date {
+  font-size: 13px;
+  color: rgba(var(--v-theme-on-background), 0.55);
+  margin-bottom: 2px;
+}
+.page-head__title {
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.page-head__sub {
+  font-size: 13.5px;
+  color: rgba(var(--v-theme-on-background), 0.55);
+  margin-top: 4px;
+}
+
+.board-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .board-head__actions {
@@ -628,8 +716,10 @@ const focusMonthLabel = computed(() => {
   display: flex;
   align-items: center;
   gap: 2px;
-  background: rgb(var(--v-theme-surface));
-  border: 1px solid var(--hairline);
+  background: var(--glass);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-edge);
   border-radius: var(--radius-sm);
   padding: 2px 4px;
 }
@@ -644,11 +734,6 @@ const focusMonthLabel = computed(() => {
   justify-content: center;
 }
 
-/* Underline nav instead of a boxed tab card */
-.nav-tabs {
-  border-bottom: 1px solid var(--hairline);
-}
-
 /* Phone: the same tabs become a fixed bottom bar. Icons over labels, a
    hairline on top instead of the bottom, and the home-indicator inset added
    to the padding so the labels clear it. */
@@ -658,10 +743,10 @@ const focusMonthLabel = computed(() => {
   right: 0;
   bottom: 0;
   z-index: 20;
-  background: rgb(var(--v-theme-surface));
-  border-bottom: none;
-  border-top: 1px solid var(--hairline);
-  box-shadow: 0 -1px 2px rgba(16, 24, 40, 0.05);
+  background: var(--glass-strong) !important;
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border-top: 1px solid var(--glass-edge);
   padding: 8px 4px 4px;
   padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px));
 }
@@ -679,7 +764,7 @@ const focusMonthLabel = computed(() => {
 
 /* Full-width analysis card: prose at a fixed measure, table on the right */
 .analysis-card__rule {
-  border-top: 1px solid rgba(var(--v-theme-outline), 0.8);
+  border-top: 1px solid var(--glass-edge);
   margin: 6px 0 22px;
 }
 
@@ -717,6 +802,11 @@ const focusMonthLabel = computed(() => {
     gap: 12px;
   }
 
+  .page-head__title {
+    font-size: 26px;
+  }
+
+  .page-head,
   .board-head {
     align-items: stretch;
     flex-direction: column;

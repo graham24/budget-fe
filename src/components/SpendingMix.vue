@@ -4,14 +4,15 @@ import { isExpense, useTransactionStore } from "../stores/transaction";
 
 const transactionStore = useTransactionStore();
 
+// mirrors --cat-1..7 in tokens.css (SVG fills need literal values here)
 const palette = [
-  "#42a5f5",
-  "#66bb6a",
-  "#ffa726",
-  "#ab47bc",
-  "#ef5350",
-  "#26c6da",
-  "#8d6e63",
+  "#6ee7a0",
+  "#7cb8f0",
+  "#e9b45a",
+  "#b49cf0",
+  "#f08a7a",
+  "#5fd0c8",
+  "#b8a58a",
 ];
 
 const slices = computed(() => {

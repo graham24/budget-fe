@@ -15,6 +15,20 @@ export const isIncome = (t: Pick<Transaction, "category" | "income">) =>
 export const isExpense = (t: Pick<Transaction, "category" | "income">) =>
   !isTransfer(t) && !t.income;
 
+// Row labelling for the transactions table (desktop rows and mobile cards).
+type KindFields = Pick<Transaction, "category" | "income" | "need" | "amount">;
+export const isReview = (t: Pick<Transaction, "category" | "sub_category">) =>
+  t.category === "Unknown" || t.sub_category === "Unknown";
+export const kindColor = (t: KindFields) => {
+  if (isIncome(t)) return "success";
+  return t.need ? "primary" : undefined;
+};
+export const kindLabel = (t: KindFields) => {
+  if (isIncome(t)) return "Income";
+  const kind = t.need ? "Need" : "Want";
+  return t.amount > 0 ? `Refund · ${kind}` : kind;
+};
+
 export const useTransactionStore = defineStore("transaction", {
   state: () => ({
     transactions: [] as Transaction[],

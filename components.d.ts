@@ -23,6 +23,7 @@ declare module 'vue' {
     FiftyThirtyTwenty: typeof import('./src/components/FiftyThirtyTwenty.vue')['default']
     HeroBanner: typeof import('./src/components/common/HeroBanner.vue')['default']
     HouseholdForm: typeof import('./src/components/HouseholdForm.vue')['default']
+    HouseholdNotes: typeof import('./src/components/HouseholdNotes.vue')['default']
     ImportErrorsManager: typeof import('./src/components/ImportErrorsManager.vue')['default']
     ImportForm: typeof import('./src/components/ImportForm.vue')['default']
     ImportReviewStack: typeof import('./src/components/ImportReviewStack.vue')['default']
@@ -53,5 +54,6 @@ declare module 'vue' {
     TransactionRow: typeof import('./src/components/TransactionRow.vue')['default']
     Transactions: typeof import('./src/components/Transactions.vue')['default']
     TransactionsTable: typeof import('./src/components/TransactionsTable.vue')['default']
+    TransactionTableRow: typeof import('./src/components/TransactionTableRow.vue')['default']
   }
 }

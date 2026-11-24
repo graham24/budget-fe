@@ -18,17 +18,17 @@ npm run build     # Production build
 npm run lint      # Lint and auto-fix
 ```
 
-### Local dev service (systemd user unit)
+### Local dev service (launchd agent)
 
-On this machine `npm run dev` also runs as a user systemd service instead of being started manually, `~/.config/systemd/user/budget-fe.service` runs `npm run dev` in this repo directory (Vite dev server, port 5173, auto-restart on crash). Vite's HMR usually picks up edits live, but restart it to confirm a clean start after config changes:
+On this machine `npm run dev` runs as a launchd user agent instead of being started manually: `~/Library/LaunchAgents/com.graham.budget-fe.plist` runs `npm run dev` in this repo directory (Vite dev server, port 5173, starts at login, auto-restart on crash). It sources `~/.nvm/nvm.sh` first, so it uses nvm's default Node (24 LTS). Vite's HMR usually picks up edits live, but restart it to confirm a clean start after config changes:
 
 ```bash
-systemctl --user restart budget-fe.service
-systemctl --user status budget-fe.service --no-pager
-journalctl --user -u budget-fe.service -f
+launchctl kickstart -k gui/$(id -u)/com.graham.budget-fe                       # restart
+launchctl print gui/$(id -u)/com.graham.budget-fe | grep -E 'state|last exit'  # status
+tail -f ~/Library/Logs/budget/budget-fe.log                                    # logs
 ```
 
-The backend (`budget` repo) has an equivalent `budget-api.service`, see that repo's `CLAUDE.md`.
+The backend (`budget` repo) has an equivalent `com.graham.budget-api` agent plus the scheduled import/backup jobs, see that repo's `CLAUDE.md`.
 
 ## Architecture
 
@@ -64,8 +64,16 @@ Axios instance pointed at `VITE_API_BASE_URL` (default `http://localhost:5000/ap
    Every tab body is a `.board` (a vertical flex stack on a 16px rhythm) holding full-width cards and `.band` two-column grids. **Overview** reads top to bottom: `KpiStrip` → `NetWorthSummaryBar` → full-width `CashFlow` → a band of `SpendingMix` + `FiftyThirtyTwenty` → the full-width **Budget Analysis** card (AI prose via `src/markdown.ts`, running the card's full width) → a band of `BudgetTargets` + `RecurringCosts`. **Insights** is a single full-width card holding the `Categories` drill-down. `CashFlow.vue` merges the old NetIncome/NetTrend cards: focus-month net with deltas vs. prior month and 3-month average, plus the mode-toggle sparkline. `SavingsRate.vue`, `NetIncome.vue`, and `NetTrend.vue` still exist but are no longer placed.
 
    Targets appear once on Overview, as `BudgetTargets` (the editable bars card). A read-only `TargetsTable` variant existed briefly and was removed as a duplicate, `BudgetAnalysisCard`'s `hide-targets-section` still suppresses the AI's prose version of the same section so it isn't stated twice.
+
+   **A fresh analysis rewrites the household's budget targets** (backend advisor feature). `BudgetAnalysisDialog` lists the response's `target_changes` (old → new, or new/removed) above the prose and calls `budgetTargetStore.fetchTargets()` so `BudgetTargets` doesn't show stale limits; a cached response has no changes. The AI now titles its section "Updated targets", which `hide-targets-section` (matching "Spending vs. targets") doesn't hide, so the Overview card shows the change list too. The dialog also has a collapsible **"Context for your advisor"** panel (`HouseholdNotes.vue` → `householdStore.updateNotes()` → `PUT /household/<id>/notes`): free-text facts the analysis trusts over its own guesses. Notes only apply to the next analysis, so saving offers "Regenerate now". `CategoryRuleForm` has an optional exact **amount** (signed; blank = any amount) for payees whose descriptions all look alike, shown as the Amount column in `CategoryRulesManager`.
 2. **`CategoryTable.vue`**: A hand-rolled three-level drill-down grid, category → sub-category → transaction, where all three levels share one `26px | 1fr | minmax(72,104)px ×3 | share` grid so nothing shifts as rows open. Columns are the two prior months plus the focus month (highlighted via `.col-head--focus`) and a Share percentage (relative to the grand total at level 1, to the parent category at level 2). The number columns give ground before the name column does, so the table survives a narrow container. **Level 3 lists every transaction in the 3-month window**, each one's amount rendered in its own month's column (the other two cells stay blank), newest first, so a sub-category's three monthly totals decompose diagonally down the columns. Sorting is on the parsed date, not the string: the API's date strings are not lexicographically ordered. One category and one sub-category are open at a time; opening a category clears the open sub-category, and paging `monthsAgo` closes both. Transaction rows carry the category/sub-category editors and the need toggle on a second line under the merchant, since the month cells now hold data. Derives `month1/month2/month3` as `computed` refs from `monthsAgo` (year-aware comparison); headers and row data both react to navigation. Below 700px the whole table restacks (name + meta left, amount right, `.drill__narrow-only` swaps in the transaction's own figure since the month columns are gone) rather than scrolling horizontally.
 3. **`TransactionsTable.vue`**: `filteredItems` is a `computed` that filters to the active 3-month window using `windowStart`/`windowEnd` derived from `monthsAgo`.
+
+   **No virtual scrolling.** Every row is rendered in a plain `overflow: auto` box (desktop: max `70vh`, sticky column header; mobile: page scroll). It used `v-virtual-scroll` until 2026-10-27, which jumped constantly. The rows vary in height, Vuetify sizes unmeasured rows at the *smallest* height it has seen, and it throws away all measured heights whenever `items` changes, which was on every edit and every keystroke in a category box. Rendering ~600 rows stays fast only because rows are cheap, so keep them that way:
+   - Each desktop row is **`TransactionTableRow.vue`**, a component so that a change re-renders that row only. The category/sub-category comboboxes are mounted **only on the row being edited** (`editingId`; click the category cell). They edit a local draft that is emitted as `save` when focus leaves the cell. Binding a combobox straight to the transaction made every keystroke rebuild the whole list (~100-200 ms per key in dev mode).
+   - Checkboxes are native `<input>`s, and the type and row-action menus are **one shared `v-menu` each**, anchored with `:target` to the clicked button, not a `v-menu` per row.
+   - `isReview` / `kindColor` / `kindLabel` live in `stores/transaction.ts` next to `isIncome`, shared by the row and the mobile cards. (`TransactionRow.vue` is an older, unused component, not the table's row.)
+   - Mounting all rows takes ~350 ms in dev mode (switching to the "All" tab); a save costs one ~100 ms re-render, mostly the rest of the dashboard recomputing from the store.
 4. **`CashFlow.vue`**: Reads `net_incomes[monthsAgo + 1]` for the focus-month headline/deltas and `net_incomes[monthsAgo + 1..12]` for the sparkline (up to 12 points ending at the focus month).
 
 ### Global Utilities
@@ -95,7 +103,7 @@ All focus-month cards read `transactionStore.focusMonthTransactions` (a getter f
 User-defined categorization rules ("description contains X → category/sub-category/need/income") that the backend applies during import before falling back to AI. Managed two ways:
 
 - **`CategoryRulesManager.vue`**: list/add/delete rules, opened from the "Rules" button in the page header
-- **`TransactionsTable.vue`**: per-row tag button opens a `CategoryRuleForm` pre-filled from that transaction
+- **`TransactionsTable.vue`**: each row's ⋮ menu has "Create rule", which opens a `CategoryRuleForm` pre-filled from that transaction (so does the bulk bar with one row selected)
 
 **Income vs refund editing** lives in `TransactionsTable.vue`. The desktop kind chip is a menu offering Income / Refund · Need / Refund · Want on positive rows (Need / Want on debits). The mobile detail sheet has an Income/Refund toggle. The bulk bar gets "Mark as refund" / "Mark as income" when the selection includes positive rows. The rule form's "Income source" checkbox sets the rule's `income`; leave it off for merchants so their refunds import as expenses.
 
@@ -105,7 +113,7 @@ User-defined categorization rules ("description contains X → category/sub-cate
 
 Configured in `src/plugins/vuetify.ts` with MDI icons, light/dark themes, and SCSS settings at `src/styles/settings.scss`. Components are auto-imported via `vite.config.mts`.
 
-The visual language is deliberately restrained ("professional finance dashboard"): Inter Tight with global `tabular-nums`, Bricolage Grotesque for headings, IBM Plex Mono for numerals and column labels. Solid surfaces with 1px hairline borders (`--hairline`, `--hairline-soft`) and one shadow (`--shadow-sm`), 14px card radii, sentence-case buttons, and uppercase muted "eyebrow" labels via the global `.pill` class (defined in `global.css` alongside `.muted`). Table headers are mono 10px at `.16em` tracking and 50% opacity (`.col-head`, or the global `.v-table thead th` rule); header/total/nested rows use canvas tints (`--row-tint`, `--row-tint-strong`) and an open/hover row uses `--row-open`. No gradients, glassmorphism, or backdrop blur. Keep new components consistent with this. Tokens live in `src/styles/tokens.css`; global overrides in `src/styles/global.css`. The category chart palette (`--cat-1`…`--cat-7`) is Material 400s.
+The visual language (redesigned 2026-11-10 from a reference the owner liked) is a **dark forest-green, frosted-glass dashboard**: a deep green canvas (`#09100c`) with faint mint radial glows painted by `App.vue`'s `.app-frame`, translucent cards (`--glass` + `--glass-blur` backdrop blur + a `--glass-edge` 1px border, 18px radii), and one mint accent (`primary` `#6ee7a0`; filled buttons use `on-primary` dark ink, not white). Light mode is the same family on a pale sage canvas with a deeper green primary. Fonts: **Figtree** for body and figures (global `tabular-nums`), **Outfit** at light/regular weights for headings and big numbers; `--font-mono` now aliases the sans (no monospace face any more). Section eyebrows (`SectionHeader`'s label) are small uppercase mint; the global `.pill` is a quiet sentence-case label above a figure. Table headers (`.col-head`, `.v-table thead th`) are 11px uppercase at 45% opacity; header/total/nested rows use `--row-tint`/`--row-tint-strong`, open/hover rows `--row-open`. Menus and dialogs are frosted too (`global.css`, `.v-overlay__content > .v-card`), except fullscreen phone dialogs, which stay opaque. Use the tokens rather than solid `surface` backgrounds for new cards, or they will look like holes in the glass. Tokens live in `src/styles/tokens.css`; global overrides in `src/styles/global.css`. The category palette (`--cat-1`…`--cat-7`) is tuned for the green canvas, mint first; `SpendingMix.vue` keeps a literal copy for its SVG fills.
 
 ### Writing style
 
@@ -120,9 +128,9 @@ Two related habits to avoid, both of which read as AI-authored:
 
 The desktop shell is capped at `--page-max` (1312px) with `24px 32px 44px` padding.
 
-App shell: `App.vue` renders a 64px sticky top bar, logo tile, "Debrief", a hairline divider, the household name, then notifications / theme / settings / a 32px initials avatar / logout, with the page below it. `dashboard.vue` opens with `.board-head`: the segmented month pager (`‹ 📅 Month ›`) left, Import / Generate analysis / Rules right, followed by the nav tabs in **Overview → Net Worth → Insights → Transactions** order.
+App shell: `App.vue` is a two-column grid. On desktop a 248px frosted **sidebar** holds the brand + household name, the nav (Overview, Net worth, Insights, Transactions with an uncategorized-count badge, then Accounts / Household / Billing dialogs, then Help → `/contact`), a "Kept in <month>" card (focus-month income minus spending from `net_incomes`), and the user row (menu: Profile, Log out). A **mint pill slides between nav items**: `placePill()` measures the active button and animates the pill's `top`/`bottom` with different durations so the leading edge moves first and the trailing edge catches up (respects `prefers-reduced-motion`; the first placement snaps). The main column has a 64px translucent top bar (notifications / theme / settings / avatar). Below 960px the sidebar is hidden, the brand moves into the top bar and Log out moves into the settings menu. **The dashboard tab lives in the URL** (`/dashboard?tab=net-worth|insights|transactions`, bare `/dashboard` = Overview): `dashboard.vue`'s `activeTab` is a computed over `route.query.tab`, which is how the sidebar switches it. `dashboard.vue` opens with `.page-head`: today's date, a large light title (a time-of-day greeting on Overview, the section name elsewhere), one line of context, and on the right the segmented month pager (`‹ 📅 Month ›`) plus Import / Generate analysis / Rules.
 
-The tabs are one `<v-tabs>` in two guises: underline-style below the header on desktop (`.nav-tabs`), and a fixed bottom bar on phones (`.nav-tabs--bottom`, `smAndDown`) with `stacked` icons over labels, `hide-slider`, a hairline on top and `env(safe-area-inset-bottom)` folded into its padding. Two gotchas if you touch it: the `mb-5` margin must be swapped off in the bottom guise (a bottom-margin on a `position: fixed` element pushes it up off the viewport edge), and `#home .v-container`'s bottom padding is what stops the last card hiding under the bar. The Overview tab leads with `KpiStrip.vue`: four stat tiles (Income, Spending, Net, Savings rate) for the focus month with dollar deltas vs. the prior month.
+On phones (`smAndDown`) the same tabs render as a `<v-tabs>` fixed bottom bar (`.nav-tabs--bottom`, frosted) with `stacked` icons over labels, `hide-slider` and `env(safe-area-inset-bottom)` folded into its padding; on desktop the `<v-tabs>` isn't rendered at all. `#home .v-container`'s bottom padding is what stops the last card hiding under the bar. The Overview tab leads with `KpiStrip.vue`: four stat tiles (Income, Spending, Net, Savings rate) for the focus month with dollar deltas vs. the prior month.
 
 ## Staying fresh (PWA)
 
@@ -187,8 +195,8 @@ The marketing page embeds the **real** dashboard components as live previews (`K
 `index.vue` and `contact.vue` share a `.landing-root` block whose local names (`--card`, `--rule`, `--display`, …) are **thin aliases onto `tokens.css` and the Vuetify theme**, not a parallel system, so a token change reaches them. Rules when editing either page:
 
 - **Never re-import the Google Fonts** or redefine the font stacks; `tokens.css` owns both. (Both pages used to, with a stale weight list that omitted Inter Tight 700.)
-- Stay inside the app's visual language: no gradients, glass, or backdrop blur, one shadow (`--shadow-sm`), radii from `--radius`/`--radius-sm`/`--radius-xs`, hairlines from `--hairline`/`--hairline-soft`.
-- Micro-labels come in exactly two flavours, matching the app: a section eyebrow (mono `0.7rem`/`0.19em`) and a column/data label (mono `10px`/`0.16em`, 50% text). Don't add a third.
+- Stay inside the app's visual language: frosted cards from the `--glass*` tokens, the mint primary, radii from `--radius`/`--radius-sm`/`--radius-xs`, hairlines from `--hairline`/`--hairline-soft`/`--glass-edge`. (The landing page still paints opaque `--card` surfaces; it was not restyled in the 2026-11-10 redesign beyond inheriting the new palette and fonts.)
+- Micro-labels come in exactly two flavours, matching the app: a section eyebrow and a column/data label. Don't add a third.
 - `--land-wrap` is deliberately 1200px, narrower than the app shell's `--page-max`, this page is prose-led and the wider measure breaks the hero headline's line breaks.
 - `contact.vue` hides its own marketing nav when `authStore.user` is set, since `App.vue`'s top bar is already above it.
 

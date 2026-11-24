@@ -58,13 +58,13 @@ defineProps({
 }
 .title {
   font-family: var(--font-display);
-  font-size: 19px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
+  font-size: 16.5px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  line-height: 1.3;
 }
 .subtitle {
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.45;
   margin-top: 2px;
 }
@@ -75,14 +75,15 @@ defineProps({
   flex-wrap: wrap;
   min-width: 200px;
 }
-/* quiet uppercase eyebrow instead of a colored pill */
+/* quiet small eyebrow instead of a colored pill */
 .pill {
   font-family: var(--font-sans);
-  color: rgba(var(--v-theme-on-surface), 0.55);
-  font-weight: 700;
+  color: rgb(var(--v-theme-primary));
+  font-weight: 600;
   font-size: 11px;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
+  opacity: 0.85;
 }
 .muted {
   color: rgba(var(--v-theme-on-background), 0.65);

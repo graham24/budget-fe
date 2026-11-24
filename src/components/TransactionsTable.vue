@@ -1,12 +1,21 @@
 <script setup>
-import { ref, reactive, computed, watch } from "vue";
+import { ref, shallowRef, reactive, computed, watch } from "vue";
 import { useDisplay } from "vuetify";
-import { isExpense, isIncome, isTransfer, useTransactionStore } from "../stores/transaction";
+import {
+  isExpense,
+  isIncome,
+  isReview,
+  isTransfer,
+  kindColor,
+  kindLabel,
+  useTransactionStore,
+} from "../stores/transaction";
 import { useAccountStore } from "../stores/account";
 import { sliceByDateRange } from "../utils/dateWindow";
 import Dialog from "./common/Dialog.vue";
 import CategoryRuleForm from "./CategoryRuleForm.vue";
 import TransactionReviewDialog from "./TransactionReviewDialog.vue";
+import TransactionTableRow from "./TransactionTableRow.vue";
 
 const props = defineProps({
   readOnly: {
@@ -191,24 +200,11 @@ const groupedByDay = computed(() => {
   return groups;
 });
 
-// Flattened, uniform list for v-virtual-scroll (day headers interleaved with
-// their rows), the grouped table/list markup above renders every row with
-// no windowing, which gets heavy once a 3-month window runs into the
-// hundreds/thousands of rows.
-const virtualRows = computed(() => {
-  const rows = [];
-  for (const group of groupedByDay.value) {
-    rows.push({ type: "header", key: `h-${group.key}`, group });
-    for (const item of group.items) {
-      rows.push({ type: "row", key: item.id, item });
-    }
-  }
-  return rows;
-});
-
-// v-virtual-scroll's own scroll container isn't a <table>, so the desktop
-// row grid uses CSS grid instead, this template mirrors the old <th>/<td>
-// column widths so header and rows stay aligned.
+// Every row is rendered (plain overflow scrolling, no virtualization: a
+// virtual scroller re-measured rows on every edit and the list jumped), so
+// rows stay cheap: plain text, native checkboxes, and the comboboxes and
+// menus are mounted for one row at a time (see editingId / typeMenu below).
+// The desktop rows share one CSS grid template so header and rows line up.
 const gridTemplateColumns = computed(() => {
   const cols = [];
   if (!props.readOnly) cols.push("36px");
@@ -241,16 +237,6 @@ function clearSelection() {
 }
 
 // ---- editing ----
-// Snapshot of the row being edited so blur events without an actual
-// change don't fire a save per combobox.
-let editSnapshot = null;
-function rememberEdit(transaction) {
-  editSnapshot = {
-    id: transaction.id,
-    category: transaction.category,
-    sub_category: transaction.sub_category,
-  };
-}
 function normalizeType(transaction) {
   if (transaction.category === "Transfer") {
     transaction.type = "Transfer";
@@ -264,16 +250,42 @@ function saveTransaction(transaction) {
   normalizeType(transaction);
   transactionStore.saveTransaction(transaction);
 }
-function saveIfChanged(transaction) {
-  if (
-    editSnapshot &&
-    editSnapshot.id === transaction.id &&
-    editSnapshot.category === transaction.category &&
-    editSnapshot.sub_category === transaction.sub_category
-  ) {
-    return;
-  }
+// The row whose category cell shows comboboxes; every other row shows text.
+// The row edits a draft and hands back the new values in saveCategory.
+const editingId = ref(null);
+function startEdit(transaction) {
+  editingId.value = transaction.id;
+}
+function stopEdit(transaction) {
+  if (editingId.value === transaction.id) editingId.value = null;
+}
+function saveCategory(transaction, { category, sub_category }) {
+  transaction.category = category;
+  transaction.sub_category = sub_category;
   saveTransaction(transaction);
+}
+function toggleSelect(transaction, checked) {
+  if (checked) selected[transaction.id] = true;
+  else delete selected[transaction.id];
+}
+
+// One shared menu each for the type chip and the row actions, anchored to
+// whichever row's button was clicked, instead of a v-menu per row.
+const typeMenuOpen = ref(false);
+const typeMenuTarget = shallowRef(null);
+const typeMenuItem = shallowRef(null);
+function openTypeMenu(event, transaction) {
+  typeMenuTarget.value = event.currentTarget;
+  typeMenuItem.value = transaction;
+  typeMenuOpen.value = true;
+}
+const actionMenuOpen = ref(false);
+const actionMenuTarget = shallowRef(null);
+const actionMenuItem = shallowRef(null);
+function openActionMenu(event, transaction) {
+  actionMenuTarget.value = event.currentTarget;
+  actionMenuItem.value = transaction;
+  actionMenuOpen.value = true;
 }
 
 function typeKey(transaction) {
@@ -305,18 +317,6 @@ function setIncome(transaction) {
 // Only money coming in can be income or a refund; debits are always expenses.
 function canBeIncome(transaction) {
   return !isTransfer(transaction) && transaction.amount > 0;
-}
-function kindColor(transaction) {
-  if (isIncome(transaction)) return "success";
-  return transaction.need ? "primary" : undefined;
-}
-function kindLabel(transaction) {
-  if (isIncome(transaction)) return "Income";
-  const kind = transaction.need ? "Need" : "Want";
-  return transaction.amount > 0 ? `Refund · ${kind}` : kind;
-}
-function isReview(transaction) {
-  return transaction.category === "Unknown" || transaction.sub_category === "Unknown";
 }
 
 // ---- create-rule dialog ----
@@ -529,12 +529,13 @@ function exportCsv() {
             v-if="!readOnly"
             class="col-check"
           >
-            <v-checkbox
-              :model-value="allSelected"
-              density="compact"
-              hide-details
-              @update:model-value="toggleSelectAll"
-            />
+            <input
+              type="checkbox"
+              class="row-check"
+              aria-label="Select all"
+              :checked="allSelected"
+              @change="toggleSelectAll"
+            >
           </div>
           <div>Description</div>
           <div>Category</div>
@@ -549,164 +550,31 @@ function exportCsv() {
           />
         </div>
 
-        <v-virtual-scroll
-          :items="virtualRows"
-          item-key="key"
-          item-height="44"
-          height="640"
-          class="tx-grid__body"
+        <template
+          v-for="group in groupedByDay"
+          :key="group.key"
         >
-          <template #default="{ item: row }">
-            <div
-              v-if="row.type === 'header'"
-              class="day-row"
-            >
-              <span class="day-label">{{ row.group.label }}</span>
-              <span class="day-total mono">{{ formatCurrency(row.group.total) }}</span>
-            </div>
-            <div
-              v-else
-              class="tx-row"
-              :style="{ gridTemplateColumns }"
-              :class="{
-                'tx-row--review': isReview(row.item),
-                'tx-row--selected': !!selected[row.item.id],
-              }"
-            >
-              <div
-                v-if="!readOnly"
-                class="col-check"
-              >
-                <v-checkbox
-                  v-model="selected[row.item.id]"
-                  density="compact"
-                  hide-details
-                />
-              </div>
-              <div>
-                <div class="tx-description">
-                  {{ row.item.description }}
-                </div>
-              </div>
-              <div>
-                <template v-if="!readOnly">
-                  <span
-                    v-if="isReview(row.item)"
-                    class="review-label"
-                  >Needs a category</span>
-                  <v-combobox
-                    v-model="row.item.category"
-                    density="compact"
-                    variant="plain"
-                    hide-details
-                    class="category-combo"
-                    :items="categoryItems(row.item)"
-                    @focus="rememberEdit(row.item)"
-                    @blur="saveIfChanged(row.item)"
-                  />
-                  <v-combobox
-                    v-model="row.item.sub_category"
-                    density="compact"
-                    variant="plain"
-                    hide-details
-                    class="sub-category-combo"
-                    :items="subCategoryItems(row.item)"
-                    @focus="rememberEdit(row.item)"
-                    @blur="saveIfChanged(row.item)"
-                  />
-                </template>
-                <template v-else>
-                  <div class="tx-category">
-                    {{ row.item.category }}
-                  </div>
-                  <div class="tx-subcategory muted">
-                    {{ row.item.sub_category }}
-                  </div>
-                </template>
-              </div>
-              <div>
-                <span class="account-pill">{{ accountLabel(row.item.account_id) }}</span>
-              </div>
-              <div class="col-amount">
-                <span
-                  class="amount mono"
-                  :class="{
-                    'amount-positive': row.item.amount >= 0,
-                    'amount-transfer': row.item.category === 'Transfer',
-                  }"
-                >{{ formatCurrency(row.item.amount) }}</span>
-              </div>
-              <div>
-                <v-chip
-                  v-if="row.item.category === 'Transfer'"
-                  size="small"
-                  variant="outlined"
-                >
-                  Transfer
-                </v-chip>
-                <v-menu v-else-if="!readOnly">
-                  <template #activator="{ props: menuProps }">
-                    <v-chip
-                      v-bind="menuProps"
-                      size="small"
-                      :color="kindColor(row.item)"
-                      variant="tonal"
-                      append-icon="mdi-chevron-down"
-                    >
-                      {{ kindLabel(row.item) }}
-                    </v-chip>
-                  </template>
-                  <v-list density="compact">
-                    <v-list-item
-                      v-if="canBeIncome(row.item)"
-                      @click="setIncome(row.item)"
-                    >
-                      <v-list-item-title>Income</v-list-item-title>
-                    </v-list-item>
-                    <v-list-item @click="setNeed(row.item, true)">
-                      <v-list-item-title>
-                        {{ canBeIncome(row.item) ? "Refund · Need" : "Need" }}
-                      </v-list-item-title>
-                    </v-list-item>
-                    <v-list-item @click="setNeed(row.item, false)">
-                      <v-list-item-title>
-                        {{ canBeIncome(row.item) ? "Refund · Want" : "Want" }}
-                      </v-list-item-title>
-                    </v-list-item>
-                  </v-list>
-                </v-menu>
-                <v-chip
-                  v-else
-                  size="small"
-                  :color="kindColor(row.item)"
-                  variant="tonal"
-                >
-                  {{ kindLabel(row.item) }}
-                </v-chip>
-              </div>
-              <div
-                v-if="!readOnly"
-                class="col-actions"
-              >
-                <v-menu>
-                  <template #activator="{ props: menuProps }">
-                    <v-btn
-                      v-bind="menuProps"
-                      icon="mdi-dots-vertical"
-                      variant="text"
-                      size="small"
-                    />
-                  </template>
-                  <v-list density="compact">
-                    <v-list-item @click="ruleSource = row.item">
-                      <v-list-item-title>Create rule</v-list-item-title>
-                    </v-list-item>
-                  </v-list>
-                </v-menu>
-              </div>
-            </div>
-          </template>
-        </v-virtual-scroll>
+          <div class="day-row">
+            <span class="day-label">{{ group.label }}</span>
+            <span class="day-total mono">{{ formatCurrency(group.total) }}</span>
+          </div>
+          <TransactionTableRow
+            v-for="item in group.items"
+            :key="item.id"
+            :item="item"
+            :account-label="accountLabel(item.account_id)"
+            :grid-template-columns="gridTemplateColumns"
+            :read-only="readOnly"
+            :selected="!!selected[item.id]"
+            :editing="editingId === item.id"
+            @toggle-select="toggleSelect"
+            @start-edit="startEdit"
+            @stop-edit="stopEdit"
+            @save="saveCategory"
+            @open-type-menu="openTypeMenu"
+            @open-action-menu="openActionMenu"
+          />
+        </template>
       </div>
       <div
         v-if="!filteredItems.length"
@@ -716,46 +584,85 @@ function exportCsv() {
       </div>
     </div>
 
+    <!-- Shared row menus (one instance each, anchored to the clicked row) -->
+    <v-menu
+      v-if="!readOnly"
+      v-model="typeMenuOpen"
+      :target="typeMenuTarget"
+      location="bottom start"
+    >
+      <v-list
+        v-if="typeMenuItem"
+        density="compact"
+      >
+        <v-list-item
+          v-if="canBeIncome(typeMenuItem)"
+          @click="setIncome(typeMenuItem)"
+        >
+          <v-list-item-title>Income</v-list-item-title>
+        </v-list-item>
+        <v-list-item @click="setNeed(typeMenuItem, true)">
+          <v-list-item-title>
+            {{ canBeIncome(typeMenuItem) ? "Refund · Need" : "Need" }}
+          </v-list-item-title>
+        </v-list-item>
+        <v-list-item @click="setNeed(typeMenuItem, false)">
+          <v-list-item-title>
+            {{ canBeIncome(typeMenuItem) ? "Refund · Want" : "Want" }}
+          </v-list-item-title>
+        </v-list-item>
+      </v-list>
+    </v-menu>
+    <v-menu
+      v-if="!readOnly"
+      v-model="actionMenuOpen"
+      :target="actionMenuTarget"
+      location="bottom end"
+    >
+      <v-list density="compact">
+        <v-list-item @click="ruleSource = actionMenuItem">
+          <v-list-item-title>Create rule</v-list-item-title>
+        </v-list-item>
+      </v-list>
+    </v-menu>
+
     <!-- Mobile card list -->
-    <v-virtual-scroll
-      v-else
-      :items="virtualRows"
-      item-key="key"
-      item-height="64"
-      height="640"
+    <div
+      v-if="smAndDown"
       class="mobile-list"
     >
-      <template #default="{ item: row }">
-        <div
-          v-if="row.type === 'header'"
-          class="day-row day-row--mobile"
-        >
-          <span class="day-label">{{ row.group.label }}</span>
-          <span class="day-total mono">{{ formatCurrency(row.group.total) }}</span>
+      <template
+        v-for="group in groupedByDay"
+        :key="group.key"
+      >
+        <div class="day-row day-row--mobile">
+          <span class="day-label">{{ group.label }}</span>
+          <span class="day-total mono">{{ formatCurrency(group.total) }}</span>
         </div>
         <div
-          v-else
+          v-for="item in group.items"
+          :key="item.id"
           class="tx-card"
-          :class="{ 'tx-card--review': isReview(row.item) }"
-          @click="openDetail(row.item)"
+          :class="{ 'tx-card--review': isReview(item) }"
+          @click="openDetail(item)"
         >
           <div class="tx-card__row">
             <div class="tx-description">
-              {{ row.item.description }}
+              {{ item.description }}
             </div>
             <div
               class="amount mono"
               :class="{
-                'amount-positive': row.item.amount >= 0,
-                'amount-transfer': row.item.category === 'Transfer',
+                'amount-positive': item.amount >= 0,
+                'amount-transfer': item.category === 'Transfer',
               }"
             >
-              {{ formatCurrency(row.item.amount) }}
+              {{ formatCurrency(item.amount) }}
             </div>
           </div>
           <div class="tx-card__meta">
             <v-chip
-              v-if="isReview(row.item)"
+              v-if="isReview(item)"
               size="x-small"
               color="warning"
               variant="tonal"
@@ -763,7 +670,7 @@ function exportCsv() {
               Set type
             </v-chip>
             <v-chip
-              v-else-if="row.item.category === 'Transfer'"
+              v-else-if="item.category === 'Transfer'"
               size="x-small"
               variant="outlined"
             >
@@ -772,16 +679,16 @@ function exportCsv() {
             <v-chip
               v-else
               size="x-small"
-              :color="kindColor(row.item)"
+              :color="kindColor(item)"
               variant="tonal"
             >
-              {{ kindLabel(row.item) }}
+              {{ kindLabel(item) }}
             </v-chip>
-            <span class="muted">{{ row.item.category }} · {{ accountLabel(row.item.account_id) }}</span>
+            <span class="muted">{{ item.category }} · {{ accountLabel(item.account_id) }}</span>
           </div>
         </div>
       </template>
-    </v-virtual-scroll>
+    </div>
     <div
       v-if="smAndDown && !filteredItems.length"
       class="empty-state muted"
@@ -1043,7 +950,8 @@ function exportCsv() {
 
 .table-wrapper {
   width: 100%;
-  overflow-x: auto;
+  max-height: 70vh;
+  overflow: auto;
 }
 .tx-grid {
   width: 100%;
@@ -1053,6 +961,11 @@ function exportCsv() {
   display: grid;
   align-items: center;
   gap: 0;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: rgb(var(--v-theme-surface));
+  border-bottom: 1px solid var(--hairline);
 }
 .tx-grid__header > div {
   text-align: left;
@@ -1062,12 +975,17 @@ function exportCsv() {
   letter-spacing: 0.16em;
   font-weight: 500;
   color: rgba(var(--v-theme-on-surface), 0.5);
-  padding: 0 10px 8px;
-  border-bottom: 1px solid var(--hairline);
+  padding: 4px 10px 8px;
   white-space: nowrap;
 }
 .col-check {
   width: 36px;
+}
+.row-check {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  accent-color: rgb(var(--v-theme-primary));
 }
 .col-amount {
   text-align: right;
@@ -1092,54 +1010,9 @@ function exportCsv() {
   font-weight: 600;
 }
 
-.tx-row {
-  display: grid;
-  align-items: center;
-  border-bottom: 1px solid var(--hairline-soft);
-}
-.tx-row > div {
-  padding: 8px 10px;
-}
-.tx-row:hover {
-  background: var(--row-open);
-}
-.tx-row--review {
-  background: rgba(var(--v-theme-warning), 0.08);
-  box-shadow: inset 3px 0 0 rgb(var(--v-theme-warning));
-}
-.tx-row--selected {
-  background: rgba(var(--v-theme-primary), 0.06);
-}
-
 .tx-description {
   font-size: 14px;
   font-weight: 600;
-}
-.review-label {
-  color: rgb(var(--v-theme-warning));
-  font-weight: 600;
-}
-.category-combo,
-.sub-category-combo {
-  font-size: 0.85rem;
-}
-.sub-category-combo {
-  margin-top: -8px;
-}
-.tx-category {
-  font-weight: 600;
-}
-.tx-subcategory {
-  font-size: 0.8rem;
-}
-
-.account-pill {
-  display: inline-block;
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: rgba(var(--v-theme-on-surface), 0.06);
-  font-size: 12.5px;
-  white-space: nowrap;
 }
 
 .amount {
@@ -1206,8 +1079,8 @@ function exportCsv() {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: #111827;
-  color: #fff;
+  background: rgb(var(--v-theme-primary));
+  color: rgb(var(--v-theme-on-primary));
   padding: 8px 16px;
   border-radius: 999px;
   box-shadow: var(--shadow);
@@ -1218,7 +1091,7 @@ function exportCsv() {
   margin-right: 4px;
 }
 .bulk-bar :deep(.v-btn) {
-  color: #fff;
+  color: rgb(var(--v-theme-on-primary));
 }
 .bulk-bar :deep(.v-btn--variant-tonal) {
   background: rgba(255, 255, 255, 0.14);

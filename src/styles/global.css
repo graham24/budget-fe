@@ -1,11 +1,11 @@
 /* ---- Global polish ------------------------------------------------- */
 
-/* Headings use the display face from the marketing site; body text stays
-   on Inter Tight */
+/* Headings use the geometric display face; body text stays on Figtree */
 h1, h2, h3, h4, h5, h6,
 .text-h1, .text-h2, .text-h3, .text-h4, .text-h5, .text-h6 {
   font-family: var(--font-display);
-  letter-spacing: -0.02em;
+  font-weight: 500;
+  letter-spacing: -0.01em;
 }
 
 /* Sentence-case, tighter buttons read more product-grade than Vuetify's
@@ -16,17 +16,50 @@ h1, h2, h3, h4, h5, h6,
   font-weight: 600;
 }
 
-/* Quiet, uppercase micro-labels for all table headers */
+/* Filled primary buttons are mint on the dark theme, so their label needs
+   the theme's on-primary ink rather than white */
+.v-btn.bg-primary {
+  color: rgb(var(--v-theme-on-primary)) !important;
+}
+
+/* Menus and dialogs float over the canvas as frosted panels too */
+.v-overlay__content > .v-card,
+.v-overlay__content > .v-list,
+.v-overlay__content > .v-sheet {
+  background: var(--glass-strong) !important;
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--shadow), var(--glass-shine) !important;
+}
+.v-overlay__content > .v-card {
+  border-radius: var(--radius) !important;
+}
+.v-overlay__content > .v-list {
+  border-radius: var(--radius-sm) !important;
+}
+/* fullscreen phone dialogs stay square and opaque */
+.v-dialog--fullscreen .v-overlay__content > .v-card {
+  background: rgb(var(--v-theme-surface)) !important;
+  border-radius: 0 !important;
+}
+
+/* Quiet micro-labels for all table headers */
 .v-table thead th,
 .v-data-table thead th,
 .col-head {
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-family: var(--font-sans);
+  font-size: 11px;
   text-transform: uppercase;
-  letter-spacing: 0.16em;
-  font-weight: 500 !important;
-  color: rgba(var(--v-theme-on-surface), 0.5) !important;
+  letter-spacing: 0.07em;
+  font-weight: 600 !important;
+  color: rgba(var(--v-theme-on-surface), 0.45) !important;
   white-space: nowrap;
+}
+
+/* Vuetify tables sit on the card's glass instead of painting their own */
+.v-table {
+  background: transparent !important;
 }
 
 /* The focus month's column reads as the subject of every table */
@@ -51,29 +84,34 @@ h1, h2, h3, h4, h5, h6,
   background: transparent;
 }
 
-/* Card-like container helpers */
-.card {
-  background: rgb(var(--v-theme-surface));
+/* Card-like container helpers: frosted panels over the canvas */
+.card,
+.glass {
+  background: var(--glass);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--glass-shine);
+  border: 1px solid var(--glass-edge);
+}
+.card {
   padding: var(--pad);
-  border: 1px solid var(--hairline);
 }
 
+/* inset tile inside a card ("Spent in November" boxes) */
 .card--sm {
   border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-sm);
   padding: 12px;
-  background: rgb(var(--v-theme-surface));
-  border: 1px solid rgba(var(--v-theme-outline), 0.4);
+  background: rgba(var(--v-theme-on-surface), 0.035);
+  border: 1px solid var(--glass-edge);
 }
 
 /* Tables */
 .table {
   border-radius: var(--radius-sm);
   overflow: hidden;
-  background: rgb(var(--v-theme-surface));
-  border: 1px solid rgba(var(--v-theme-outline), 0.4);
+  background: transparent;
+  border: 1px solid var(--glass-edge);
 }
 
 .table thead th {
@@ -102,16 +140,16 @@ h1, h2, h3, h4, h5, h6,
 
 /* Charts container */
 .chart {
-  background: rgb(var(--v-theme-surface));
+  background: var(--glass);
   border-radius: var(--radius);
   padding: var(--pad);
-  box-shadow: var(--shadow);
+  border: 1px solid var(--glass-edge);
 }
 
 /* Buttons */
 .btn-primary {
   background: rgb(var(--v-theme-primary));
-  color: white;
+  color: rgb(var(--v-theme-on-primary));
   border-radius: 10px;
   padding: 10px 14px;
 }
@@ -121,30 +159,30 @@ h1, h2, h3, h4, h5, h6,
   color: rgba(var(--v-theme-on-background), 0.65);
 }
 
-/* Quiet uppercase eyebrow label, global so components stop redefining it */
+/* Quiet small label above a figure ("Spent in November"), global so
+   components stop redefining it */
 .pill {
-  font-family: var(--font-mono);
-  color: rgb(var(--v-theme-primary));
+  font-family: var(--font-sans);
+  color: rgba(var(--v-theme-on-surface), 0.6);
   font-weight: 500;
-  font-size: 0.7rem;
-  letter-spacing: 0.19em;
-  text-transform: uppercase;
+  font-size: 12.5px;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
-/* Tabular, monospaced figures, matches the marketing site's number
-   treatment. Apply to amount/KPI-style values. */
+/* Tabular figures for amount/KPI-style values */
 .mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
-/* Card headings use the display face at the card scale from the design */
+/* Card headings */
 .card-title {
   font-family: var(--font-display);
-  font-size: 19px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  line-height: 1.3;
 }
 
 /* Prose set to a fixed reading measure, AI analysis, narrative cards */

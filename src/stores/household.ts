@@ -1,5 +1,10 @@
 import { defineStore } from "pinia";
-import { claimSimplefinToken, getHousehold, updateHousehold } from "../api";
+import {
+  claimSimplefinToken,
+  getHousehold,
+  updateHousehold,
+  updateHouseholdNotes,
+} from "../api";
 import { useAuthStore } from "./auth";
 import type { Household } from "../types";
 
@@ -23,6 +28,13 @@ export const useHouseholdStore = defineStore("household", {
       const householdId = this.household?.household?.id;
       if (!householdId) return;
       const updated = await updateHousehold(householdId, name);
+      this.household = { household: updated };
+    },
+    // Errors propagate so the editor can show them (e.g. 403 on the demo account)
+    async updateNotes(notes: string) {
+      const householdId = this.household?.household?.id;
+      if (!householdId) return;
+      const updated = await updateHouseholdNotes(householdId, notes);
       this.household = { household: updated };
     },
     async claimSimplefin(setupToken: string) {

@@ -31,6 +31,7 @@ export const useCategoryRuleStore = defineStore("categoryRule", {
       sub_category: string;
       need: boolean;
       income: boolean;
+      amount: number | null;
     }) {
       const householdStore = useHouseholdStore();
       const householdId = householdStore.household?.household?.id;

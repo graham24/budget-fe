@@ -62,6 +62,7 @@ async function removeRule(rule) {
       <thead>
         <tr>
           <th>Match text</th>
+          <th>Amount</th>
           <th>Category</th>
           <th>Sub-category</th>
           <th>Need</th>
@@ -76,6 +77,9 @@ async function removeRule(rule) {
         >
           <td class="font-weight-medium">
             {{ rule.match_text }}
+          </td>
+          <td class="text-no-wrap">
+            {{ rule.amount === null || rule.amount === undefined ? "Any" : formatCurrency(rule.amount) }}
           </td>
           <td>{{ rule.category }}</td>
           <td>{{ rule.sub_category }}</td>

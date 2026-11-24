@@ -1,5 +1,44 @@
 <template>
   <div class="budget-analysis">
+    <v-expansion-panels
+      v-model="notesPanel"
+      variant="accordion"
+      class="mb-4"
+    >
+      <v-expansion-panel value="notes">
+        <v-expansion-panel-title>
+          <v-icon
+            icon="mdi-note-text-outline"
+            size="small"
+            class="mr-2"
+          />
+          Context for your advisor
+          <span
+            v-if="!hasNotes"
+            class="text-caption muted ml-2"
+          >(none yet)</span>
+        </v-expansion-panel-title>
+        <v-expansion-panel-text>
+          <HouseholdNotes @saved="notesChanged = true" />
+          <div
+            v-if="notesChanged && !loading"
+            class="d-flex align-center justify-end ga-2 mt-3"
+          >
+            <span class="text-caption muted">Notes apply to the next analysis.</span>
+            <v-btn
+              size="small"
+              variant="tonal"
+              color="primary"
+              prepend-icon="mdi-refresh"
+              @click="regenerateWithNotes"
+            >
+              Regenerate now
+            </v-btn>
+          </div>
+        </v-expansion-panel-text>
+      </v-expansion-panel>
+    </v-expansion-panels>
+
     <div
       v-if="loading"
       class="text-center py-8"
@@ -77,6 +116,35 @@
           Generated {{ formatDateTime(analysis.created) }}
         </p>
       </div>
+      <v-alert
+        v-if="targetChanges.length"
+        type="info"
+        variant="tonal"
+        density="compact"
+        icon="mdi-target"
+        class="mb-4"
+      >
+        <div class="font-weight-medium mb-1">
+          Your budget targets were updated
+        </div>
+        <ul class="target-changes">
+          <li
+            v-for="change in targetChanges"
+            :key="change.category"
+          >
+            <strong>{{ change.category }}</strong>:
+            <template v-if="change.new === null">
+              removed (was {{ formatMoney(change.old) }})
+            </template>
+            <template v-else-if="change.old === null">
+              new, {{ formatMoney(change.new) }}/month
+            </template>
+            <template v-else>
+              {{ formatMoney(change.old) }} → {{ formatMoney(change.new) }}/month
+            </template>
+          </li>
+        </ul>
+      </v-alert>
       <div
         class="analysis-text"
         v-html="formattedAnalysis"
@@ -89,6 +157,9 @@
 import { ref, computed, onMounted } from "vue";
 import { generateBudgetAnalysis } from "../api";
 import { analysisToHtml } from "../markdown";
+import { useBudgetTargetStore } from "../stores/budgetTarget";
+import { useHouseholdStore } from "../stores/household";
+import HouseholdNotes from "./HouseholdNotes.vue";
 
 const props = defineProps({
   userId: {
@@ -107,6 +178,20 @@ const loading = ref(true);
 const error = ref(null);
 const analysis = ref(null);
 const cached = ref(false);
+const targetChanges = ref([]);
+const notesPanel = ref(null);
+const notesChanged = ref(false);
+
+const budgetTargetStore = useBudgetTargetStore();
+const householdStore = useHouseholdStore();
+const hasNotes = computed(() => !!householdStore.household?.household?.notes);
+
+const formatMoney = (amount) =>
+  Number(amount).toLocaleString(undefined, {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+  });
 
 const formattedAnalysis = computed(() => {
   if (!analysis.value) return "";
@@ -147,6 +232,12 @@ const fetchAnalysis = async (force = false) => {
     );
     analysis.value = result.analysis;
     cached.value = result.cached;
+    targetChanges.value = result.target_changes || [];
+    // A fresh analysis rewrites the targets, so the Budget vs. actual card
+    // would otherwise show stale limits until a reload
+    if (targetChanges.value.length) {
+      budgetTargetStore.fetchTargets();
+    }
     emit("success");
   } catch (err) {
     console.error("Error generating budget analysis:", err);
@@ -154,6 +245,11 @@ const fetchAnalysis = async (force = false) => {
   } finally {
     loading.value = false;
   }
+};
+
+const regenerateWithNotes = () => {
+  notesChanged.value = false;
+  fetchAnalysis(true);
 };
 
 onMounted(() => {
@@ -195,5 +291,10 @@ onMounted(() => {
 
 .gap-2 {
   gap: 8px;
+}
+
+.target-changes {
+  margin: 0;
+  padding-left: 18px;
 }
 </style>

@@ -1,5 +1,5 @@
 import axios from "axios";
-import type { Household, User, Transaction, Account, BudgetAnalysis, DuplicateTransaction, CategoryRule, BudgetTarget, NetWorthItem, NetWorthSummary, BalanceEntry, SimplefinAccount, ImportError, SimplefinImportResult } from "./types";
+import type { Household, User, Transaction, Account, BudgetAnalysis, TargetChange, DuplicateTransaction, CategoryRule, BudgetTarget, NetWorthItem, NetWorthSummary, BalanceEntry, SimplefinAccount, ImportError, SimplefinImportResult } from "./types";
 import { useAuthStore } from "./stores/auth";
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
@@ -74,6 +74,17 @@ export const updateHousehold = async (
   const response = await api.put<{ household: Household }>(
     `/household/${id}`,
     { name }
+  );
+  return response.data.household;
+};
+
+export const updateHouseholdNotes = async (
+  id: number,
+  notes: string
+): Promise<Household> => {
+  const response = await api.put<{ household: Household }>(
+    `/household/${id}/notes`,
+    { notes }
   );
   return response.data.household;
 };
@@ -443,7 +454,12 @@ export const generateBudgetAnalysis = async (
   from_date?: string,
   to_date?: string,
   force = false
-): Promise<{ analysis: BudgetAnalysis; cached: boolean }> => {
+): Promise<{
+  analysis: BudgetAnalysis;
+  cached: boolean;
+  // Only on a fresh (uncached) analysis, which also rewrites budget targets
+  target_changes?: TargetChange[];
+}> => {
   const data: any = {
     user_id,
     household_id,

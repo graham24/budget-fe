@@ -31,11 +31,14 @@ const props = defineProps({
 </template>
 
 <style scoped>
+/* frosted panel over the tinted canvas */
 .surface-card {
-  background: rgb(var(--v-theme-surface));
+  background: var(--glass);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
-  border: 1px solid var(--hairline);
+  box-shadow: var(--glass-shine);
+  border: 1px solid var(--glass-edge);
 }
 .surface-card--borderless {
   border-color: transparent;
@@ -46,7 +49,7 @@ const props = defineProps({
 
 @media (max-width: 960px) {
   .surface-card {
-    border-radius: var(--radius-sm);
+    border-radius: 16px;
   }
 }
 </style>

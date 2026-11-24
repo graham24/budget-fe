@@ -186,8 +186,9 @@ function deltaClass(tile) {
   min-width: 0;
 }
 .kpi__value {
-  font-size: 28px;
-  font-weight: 800;
+  font-size: 30px;
+  font-family: var(--font-display);
+  font-weight: 500;
   letter-spacing: -0.02em;
   line-height: 1.25;
   margin: 4px 0;

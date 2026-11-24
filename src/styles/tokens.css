@@ -1,43 +1,51 @@
-@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter+Tight:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Figtree:wght@400;500;600;700;800&display=swap");
 
 :root {
-  --radius: 14px;
-  --radius-sm: 10px;
-  --radius-xs: 9px;
+  --radius: 18px;
+  --radius-sm: 12px;
+  --radius-xs: 10px;
 
   --pad: 20px 22px;
   --gap: 16px;
 
-  /* page measure, the design's desktop shell */
+  /* page measure inside the main column (the sidebar sits outside it) */
   --page-max: 1312px;
+  --sidebar-w: 248px;
 
-  /* layered hairline shadows, depth without drama */
-  --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 4px 12px rgba(16, 24, 40, 0.06);
-  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05);
+  /* one soft shadow; glass cards get their depth from the blur, not this */
+  --shadow: 0 8px 30px rgba(0, 0, 0, 0.18);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.12);
 
   /* one hairline weight for card borders, a lighter one for row separators */
   --hairline: rgba(var(--v-theme-outline), 0.9);
-  --hairline-soft: rgba(var(--v-theme-outline), 0.7);
+  --hairline-soft: rgba(var(--v-theme-outline), 0.6);
+
+  /* frosted panels: a translucent surface over the tinted canvas */
+  --glass: rgba(var(--v-theme-surface), 0.58);
+  --glass-strong: rgba(var(--v-theme-surface), 0.82);
+  --glass-edge: rgba(var(--v-theme-on-surface), 0.07);
+  --glass-shine: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --glass-blur: blur(22px) saturate(140%);
 
   /* canvas-tinted rows: table headers, total rows, nested drill-down levels */
-  --row-tint: rgba(var(--v-theme-background), 0.75);
-  --row-tint-strong: rgba(var(--v-theme-background), 0.9);
-  --row-open: rgba(var(--v-theme-primary), 0.05);
+  --row-tint: rgba(var(--v-theme-on-surface), 0.025);
+  --row-tint-strong: rgba(var(--v-theme-on-surface), 0.045);
+  --row-open: rgba(var(--v-theme-primary), 0.07);
 
-  /* matches the marketing site: Bricolage Grotesque for headings, Inter
-     Tight for body copy, IBM Plex Mono for numbers/labels */
-  --font-sans: "Inter Tight", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
-  --font-display: "Bricolage Grotesque", var(--font-sans);
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  /* Figtree for body copy and figures (it has tabular numerals), Outfit
+     for headings and the big numbers */
+  --font-sans: "Figtree", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  --font-display: "Outfit", var(--font-sans);
+  --font-mono: var(--font-sans);
 
-  /* category palette (Material 400s), donut slices, drill-down dots */
-  --cat-1: #42a5f5;
-  --cat-2: #66bb6a;
-  --cat-3: #ffa726;
-  --cat-4: #ab47bc;
-  --cat-5: #ef5350;
-  --cat-6: #26c6da;
-  --cat-7: #8d6e63;
+  /* category palette, tuned to sit on the green canvas: mint first */
+  --cat-1: #6ee7a0;
+  --cat-2: #7cb8f0;
+  --cat-3: #e9b45a;
+  --cat-4: #b49cf0;
+  --cat-5: #f08a7a;
+  --cat-6: #5fd0c8;
+  --cat-7: #b8a58a;
 }
 
 html,

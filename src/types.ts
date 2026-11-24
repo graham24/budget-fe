@@ -7,6 +7,8 @@ export interface Household {
   simplefin_access_url_suffix: string;
   subscription_status: string | null;
   stripe_customer_id_set: boolean;
+  // Free-text context for the AI budget analysis
+  notes: string | null;
 }
 
 export interface User {
@@ -89,6 +91,8 @@ export interface CategoryRule {
   sub_category: string;
   need: boolean;
   income: boolean;
+  // When set, the rule only matches transactions of exactly this signed amount
+  amount: number | null;
   created: string;
   modified: string;
 }
@@ -171,4 +175,12 @@ export interface BudgetAnalysis {
   transaction_count: number;
   created: string;
   modified: string;
+}
+
+// A budget target the analysis set, changed, or removed (new = null)
+export interface TargetChange {
+  category: string;
+  old: number | null;
+  new: number | null;
+  reason: string;
 }

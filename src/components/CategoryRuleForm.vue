@@ -33,12 +33,20 @@ const category = ref(props.initialCategory);
 const subCategory = ref(props.initialSubCategory);
 const need = ref(props.initialNeed);
 const income = ref(props.initialIncome);
+// Optional exact amount, kept as text so an empty field means "any amount"
+const amount = ref("");
 const saving = ref(false);
 const error = ref(null);
 
 async function save() {
   if (!matchText.value.trim() || !category.value.trim() || !subCategory.value.trim()) {
     error.value = "Match text, category, and sub-category are required";
+    return;
+  }
+  const amountText = String(amount.value ?? "").trim();
+  const exactAmount = amountText === "" ? null : Number(amountText);
+  if (exactAmount !== null && !Number.isFinite(exactAmount)) {
+    error.value = "Amount must be a number, or left blank to match any amount";
     return;
   }
   saving.value = true;
@@ -50,6 +58,7 @@ async function save() {
       sub_category: subCategory.value.trim(),
       need: need.value,
       income: income.value,
+      amount: exactAmount,
     });
     emit("saved");
   } catch (err) {
@@ -87,6 +96,17 @@ async function save() {
         hide-details
       />
     </div>
+    <v-text-field
+      v-model="amount"
+      label="Exact amount (optional)"
+      hint="Only match transactions of exactly this amount, for payees whose descriptions all look alike (e.g. Venmo). Negative = money out (-3300), positive = money in (2500). Leave blank to match any amount."
+      persistent-hint
+      type="number"
+      prefix="$"
+      density="compact"
+      variant="outlined"
+      class="mb-3"
+    />
     <v-checkbox
       v-model="need"
       label="Essential expense (need)"
