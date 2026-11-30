@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import type { User } from "../types";
-import { demoLogin, emailLogin, updateUser } from "../api";
+import { cloudflareLogin, demoLogin, emailLogin, updateUser } from "../api";
 
 export const useAuthStore = defineStore("auth", {
   state: () => ({
@@ -25,6 +25,16 @@ export const useAuthStore = defineStore("auth", {
     async loginWithEmail(email: string) {
       this.authGeneration++;
       const { user, token } = await emailLogin(email);
+      this.user = user;
+      this.token = token;
+      this.previewing = false;
+      localStorage.setItem("user", JSON.stringify(user));
+      localStorage.setItem("token", token);
+    },
+    // Throws when there's no Cloudflare Access identity (LAN/Tailscale)
+    async loginWithCloudflare() {
+      this.authGeneration++;
+      const { user, token } = await cloudflareLogin();
       this.user = user;
       this.token = token;
       this.previewing = false;

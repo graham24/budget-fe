@@ -52,6 +52,15 @@ export const emailLogin = async (
   return response.data;
 };
 
+// Sign in as the identity Cloudflare Access already verified (requests via
+// debriefmoney.com carry a signed Access JWT that the API checks). 401s on
+// the LAN/Tailscale, where there's no Access in front, so callers fall back
+// to the email form.
+export const cloudflareLogin = async (): Promise<{ user: User; token: string }> => {
+  const response = await api.post<{ user: User; token: string }>("/auth/cloudflare/");
+  return response.data;
+};
+
 // Demo account login, no credential needed, mints a token for the seeded
 // demo household. 404s if the demo data hasn't been seeded server-side.
 export const demoLogin = async (): Promise<{ user: User; token: string }> => {

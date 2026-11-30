@@ -738,6 +738,19 @@ async function handleDemoLogin() {
 // only (never touches localStorage), so App.vue keeps the marketing chrome
 // hidden and a page refresh cleanly drops back to a logged-out landing page.
 onMounted(async () => {
+  // On debriefmoney.com, Cloudflare Access has already checked who this is,
+  // so skip the email form and go straight in. Off the tunnel (LAN,
+  // Tailscale) this 401s and the landing page carries on as before.
+  if (!authStore.token) {
+    try {
+      await authStore.loginWithCloudflare();
+      resetHouseholdStores();
+      router.replace("/dashboard");
+      return;
+    } catch {
+      // No Access identity, or no account for that email
+    }
+  }
   try {
     await authStore.startPreview();
     await householdStore.fetchHousehold();
