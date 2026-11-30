@@ -89,6 +89,8 @@ export default defineConfig({
     host: true,
     port: Number(process.env.PREVIEW_PORT ?? 4173),
     strictPort: true,
+    // Served publicly via the Cloudflare Tunnel (behind Cloudflare Access).
+    allowedHosts: ['debriefmoney.com'],
     proxy: {
       '/api': 'http://localhost:5000',
     },
