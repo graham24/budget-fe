@@ -27,7 +27,8 @@ async function removeRule(rule) {
   <div class="rules-manager">
     <p class="text-caption muted mb-4">
       Rules categorize imported transactions whose description contains the
-      match text. They run before (and instead of) AI categorization.
+      match text, and, when set, that have the exact amount and are on an
+      account at the given bank. They run before (and instead of) AI categorization.
       The newest matching rule wins.
     </p>
 
@@ -63,6 +64,7 @@ async function removeRule(rule) {
         <tr>
           <th>Match text</th>
           <th>Amount</th>
+          <th>Bank</th>
           <th>Category</th>
           <th>Sub-category</th>
           <th>Need</th>
@@ -80,6 +82,9 @@ async function removeRule(rule) {
           </td>
           <td class="text-no-wrap">
             {{ rule.amount === null || rule.amount === undefined ? "Any" : formatCurrency(rule.amount) }}
+          </td>
+          <td class="text-no-wrap">
+            {{ rule.bank || "Any" }}
           </td>
           <td>{{ rule.category }}</td>
           <td>{{ rule.sub_category }}</td>

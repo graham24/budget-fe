@@ -93,6 +93,9 @@ export interface CategoryRule {
   income: boolean;
   // When set, the rule only matches transactions of exactly this signed amount
   amount: number | null;
+  // When set, the rule only matches transactions on accounts at this bank
+  // (Account.bank, case-insensitive)
+  bank: string | null;
   created: string;
   modified: string;
 }

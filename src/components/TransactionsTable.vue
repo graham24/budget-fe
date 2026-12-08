@@ -320,6 +320,9 @@ function canBeIncome(transaction) {
 }
 
 // ---- create-rule dialog ----
+function accountBank(accountId) {
+  return (accountStore.accounts?.accounts ?? []).find((a) => a.id === accountId)?.bank ?? null;
+}
 const ruleSource = ref(null);
 const showRuleDialog = computed({
   get: () => ruleSource.value !== null,
@@ -760,6 +763,8 @@ function exportCsv() {
         :initial-sub-category="ruleSource.sub_category"
         :initial-need="ruleSource.need"
         :initial-income="!!ruleSource.income"
+        :initial-amount="ruleSource.amount"
+        :initial-bank="accountBank(ruleSource.account_id)"
         @saved="ruleSource = null"
         @cancel="ruleSource = null"
       />

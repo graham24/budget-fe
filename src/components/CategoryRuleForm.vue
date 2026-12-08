@@ -1,5 +1,6 @@
 <script setup>
-import { ref } from "vue";
+import { computed, ref } from "vue";
+import { useAccountStore } from "../stores/account";
 import { useCategoryRuleStore } from "../stores/categoryRule";
 
 const props = defineProps({
@@ -23,18 +24,37 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  // Prefilled when creating a rule from a transaction; null = any
+  initialAmount: {
+    type: Number,
+    default: null,
+  },
+  initialBank: {
+    type: String,
+    default: null,
+  },
 });
 
 const emit = defineEmits(["saved", "cancel"]);
 
 const ruleStore = useCategoryRuleStore();
+const accountStore = useAccountStore();
 const matchText = ref(props.initialMatchText);
 const category = ref(props.initialCategory);
 const subCategory = ref(props.initialSubCategory);
 const need = ref(props.initialNeed);
 const income = ref(props.initialIncome);
 // Optional exact amount, kept as text so an empty field means "any amount"
-const amount = ref("");
+const amount = ref(props.initialAmount === null ? "" : String(props.initialAmount));
+// Bank the transaction's account must be at; null = any bank
+const bank = ref(props.initialBank || null);
+const bankOptions = computed(() => {
+  const banks = new Set(
+    (accountStore.accounts?.accounts ?? []).map((a) => a.bank).filter(Boolean)
+  );
+  if (bank.value) banks.add(bank.value);
+  return [...banks].sort((a, b) => a.localeCompare(b));
+});
 const saving = ref(false);
 const error = ref(null);
 
@@ -59,6 +79,7 @@ async function save() {
       need: need.value,
       income: income.value,
       amount: exactAmount,
+      bank: bank.value?.trim() || null,
     });
     emit("saved");
   } catch (err) {
@@ -103,6 +124,17 @@ async function save() {
       persistent-hint
       type="number"
       prefix="$"
+      density="compact"
+      variant="outlined"
+      class="mb-3"
+    />
+    <v-combobox
+      v-model="bank"
+      :items="bankOptions"
+      label="Bank (optional)"
+      hint="Only match transactions on accounts at this bank. Leave blank to match any bank."
+      persistent-hint
+      clearable
       density="compact"
       variant="outlined"
       class="mb-3"
